@@ -77,6 +77,19 @@ describe('mobile tab bar', () => {
         expect(bar.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
         expect(bar.getByRole('link', { name: 'NYU' })).not.toHaveAttribute('aria-current');
     });
+
+    test('renders as a floating glass island pill with an active tab capsule', () => {
+        mockedUsePathname.mockReturnValue('/nyu');
+        render(<Navigation />);
+        const wrapper = getBar();
+        const island = screen.getByTestId('mobile-nav-island');
+        const bar = within(island);
+
+        expect(wrapper).toHaveClass('pointer-events-none');
+        expect(island).toHaveClass('mobile-nav-island', 'pointer-events-auto', 'rounded-full');
+        expect(bar.getByRole('link', { name: 'NYU' })).toHaveClass('mobile-nav-tab-active', 'rounded-full');
+        expect(bar.getByRole('link', { name: 'Home' })).not.toHaveClass('mobile-nav-tab-active');
+    });
 });
 
 describe('mobile tab bar hide-on-scroll', () => {
