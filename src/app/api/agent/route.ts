@@ -1,7 +1,24 @@
 import { NextResponse } from "next/server";
 import Groq from "groq-sdk";
 
-import { nyuCourses, nyuProjectInfo } from "@/app/nyu/projects-data";
+import { nyuCourses, nyuProjectInfo } from "../../nyu/projects-data";
+import {
+  type ConciergeSessionPayload,
+  GUEST_COOKIE_NAME,
+  GUEST_TTL_MS,
+  type GuestUsagePayload,
+  SESSION_COOKIE_NAME,
+  SESSION_TTL_MS,
+  getCookieOptions,
+  getFreeQuestionLimit,
+  getVerifiedQuestionLimit,
+  getWindowCount,
+  incrementWindowLimit,
+  parseCookies,
+  signPayload,
+  verifyPayload,
+} from "../../../lib/concierge-auth";
+import { getClientIp } from "../../../lib/turnstile";
 
 export type AgentLink = {
   label: string;
@@ -13,11 +30,23 @@ export type AgentDraft = {
   message: string;
 };
 
+export type AgentQuotaMeta = {
+  verified: boolean;
+  freeLimit: number;
+  freeRemaining: number;
+  verifiedLimit: number;
+  verifiedRemaining: number;
+  requiresVerification?: boolean;
+  rateLimited?: boolean;
+};
+
 export type AgentResponsePayload = {
   reply: string;
   suggestedLinks?: AgentLink[];
   draft?: AgentDraft | null;
   recommendCalendar?: boolean;
+  quota?: AgentQuotaMeta;
+  error?: string;
 };
 
 type ChatMessage = {
@@ -221,10 +250,114 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  const messages = Array.isArray(body.messages) ? body.messages.slice(-10) : [];
+  const allMessages = Array.isArray(body.messages) ? body.messages : [];
+  const messages = allMessages.slice(-10);
   if (!messages.length) {
     return NextResponse.json({ error: "No messages provided." }, { status: 400 });
   }
+
+  const cookies = parseCookies(request.headers.get("cookie"));
+  const ip = getClientIp(request) ?? "unknown";
+  const freeLimit = getFreeQuestionLimit();
+  const verifiedLimit = getVerifiedQuestionLimit();
+  const userTurnsInThread = allMessages.filter((m) => m.role === "user").length;
+
+  const session = verifyPayload<ConciergeSessionPayload>(cookies[SESSION_COOKIE_NAME]);
+  const guest = verifyPayload<GuestUsagePayload>(cookies[GUEST_COOKIE_NAME]);
+
+  let nextGuestPayload: GuestUsagePayload | null = null;
+  let nextSessionPayload: ConciergeSessionPayload | null = null;
+  let quota: AgentQuotaMeta;
+
+  if (!session) {
+    const ipFreeUsed = getWindowCount("guest-ip", ip);
+    const priorFreeUsed = Math.max(
+      guest?.used ?? 0,
+      ipFreeUsed,
+      Math.max(0, userTurnsInThread - 1)
+    );
+
+    if (priorFreeUsed >= freeLimit) {
+      return NextResponse.json<AgentResponsePayload>(
+        {
+          error: "verification_required",
+          reply: `You've used your ${freeLimit} free questions! Verify your email below to unlock ${verifiedLimit} more questions with Agador — or slide over to the Message Form or Calendar.`,
+          quota: {
+            verified: false,
+            freeLimit,
+            freeRemaining: 0,
+            verifiedLimit,
+            verifiedRemaining: verifiedLimit,
+            requiresVerification: true,
+          },
+        },
+        { status: 403 }
+      );
+    }
+
+    const ipStep = incrementWindowLimit("guest-ip", ip, freeLimit, GUEST_TTL_MS);
+    const nextUsed = Math.max(priorFreeUsed + 1, ipStep.count);
+    nextGuestPayload = {
+      used: nextUsed,
+      exp: guest?.exp ?? Date.now() + GUEST_TTL_MS,
+    };
+    quota = {
+      verified: false,
+      freeLimit,
+      freeRemaining: Math.max(0, freeLimit - nextUsed),
+      verifiedLimit,
+      verifiedRemaining: verifiedLimit,
+    };
+  } else {
+    const emailMemUsed = getWindowCount("verified-email", session.email);
+    const priorVerifiedUsed = Math.max(session.used ?? 0, emailMemUsed);
+
+    if (priorVerifiedUsed >= verifiedLimit) {
+      return NextResponse.json<AgentResponsePayload>(
+        {
+          error: "rate_limited",
+          reply: `You've reached the ${verifiedLimit}-question limit for this 24-hour session. To continue directly with Arnab, slide over to the Message Form or pick a slot on his Calendar.`,
+          suggestedLinks: [
+            { label: "Slide to Message Form", href: "#send-message" },
+            { label: "Slide to Calendar", href: "#book-now" },
+          ],
+          recommendCalendar: true,
+          quota: {
+            verified: true,
+            freeLimit,
+            freeRemaining: 0,
+            verifiedLimit,
+            verifiedRemaining: 0,
+            rateLimited: true,
+          },
+        },
+        { status: 429 }
+      );
+    }
+
+    const emailStep = incrementWindowLimit(
+      "verified-email",
+      session.email,
+      verifiedLimit,
+      SESSION_TTL_MS
+    );
+    const nextUsed = Math.max(priorVerifiedUsed + 1, emailStep.count);
+    nextSessionPayload = {
+      ...session,
+      used: nextUsed,
+      limit: verifiedLimit,
+    };
+    quota = {
+      verified: true,
+      freeLimit,
+      freeRemaining: 0,
+      verifiedLimit,
+      verifiedRemaining: Math.max(0, verifiedLimit - nextUsed),
+    };
+  }
+
+  let payload: AgentResponsePayload | null = null;
+  let usedGroq = false;
 
   const groqKey = process.env.GROQ_API_KEY;
   if (groqKey) {
@@ -233,6 +366,7 @@ export async function POST(request: Request) {
       const completion = await groq.chat.completions.create({
         model: "llama-3.3-70b-versatile",
         temperature: 0.4,
+        max_tokens: 600,
         response_format: { type: "json_object" },
         messages: [
           {
@@ -259,7 +393,8 @@ Include a helpful "draft" whenever the visitor asks about working together, hiri
       if (raw) {
         const parsed = JSON.parse(raw) as AgentResponsePayload;
         if (parsed.reply) {
-          return NextResponse.json(parsed);
+          payload = parsed;
+          usedGroq = true;
         }
       }
     } catch (err) {
@@ -267,5 +402,44 @@ Include a helpful "draft" whenever the visitor asks about working together, hiri
     }
   }
 
-  return NextResponse.json(buildLocalConciergeReply(messages));
+  if (!payload) {
+    payload = buildLocalConciergeReply(messages);
+  }
+
+  console.info(
+    "[concierge:usage]",
+    JSON.stringify({
+      verified: Boolean(session),
+      email: session?.email ?? null,
+      ip,
+      usedGroq,
+      freeRemaining: quota.freeRemaining,
+      verifiedRemaining: quota.verifiedRemaining,
+    })
+  );
+
+  const response = NextResponse.json<AgentResponsePayload>({
+    ...payload,
+    quota,
+  });
+
+  if (nextGuestPayload) {
+    const remainingSeconds = Math.max(60, Math.floor((nextGuestPayload.exp - Date.now()) / 1000));
+    response.cookies.set(
+      GUEST_COOKIE_NAME,
+      signPayload(nextGuestPayload),
+      getCookieOptions(remainingSeconds)
+    );
+  }
+
+  if (nextSessionPayload) {
+    const remainingSeconds = Math.max(60, Math.floor((nextSessionPayload.exp - Date.now()) / 1000));
+    response.cookies.set(
+      SESSION_COOKIE_NAME,
+      signPayload(nextSessionPayload),
+      getCookieOptions(remainingSeconds)
+    );
+  }
+
+  return response;
 }
