@@ -20,22 +20,44 @@ const field =
   "mt-2 w-full rounded-xl border border-lotus-indigo/25 bg-white/70 px-3 py-2 text-lotus-ink shadow-sm transition placeholder:text-lotus-ink/40 hover:border-lotus-indigo/50 focus:outline-none focus:ring-2 focus:ring-lotus-indigo dark:bg-white/5 dark:text-lotus-paper dark:placeholder:text-lotus-paper/40";
 const label = "text-sm font-semibold text-lotus-ink/80 dark:text-lotus-paper/80";
 
-export const ContactForm = ({ siteKey }: { siteKey?: string }) => {
+export const ContactForm = ({
+  siteKey,
+  turnstileReady,
+}: {
+  siteKey?: string;
+  turnstileReady?: boolean;
+}) => {
 
   const widgetRef = useRef<HTMLDivElement>(null);
   const widgetId = useRef<string | null>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const emailInputRef = useRef<HTMLInputElement>(null);
   const subjectInputRef = useRef<HTMLInputElement>(null);
   const messageInputRef = useRef<HTMLTextAreaElement>(null);
   const [token, setToken] = useState("");
-  const [scriptReady, setScriptReady] = useState(false);
+  const [localScriptReady, setLocalScriptReady] = useState(false);
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
   const [prefilledByAgent, setPrefilledByAgent] = useState(false);
+  const scriptReady = turnstileReady ?? localScriptReady;
 
   useEffect(() => {
     const handlePrefill = (event: Event) => {
-      const detail = (event as CustomEvent<{ subject?: string; message?: string }>).detail;
+      const detail = (
+        event as CustomEvent<{
+          name?: string;
+          email?: string;
+          subject?: string;
+          message?: string;
+        }>
+      ).detail;
       if (!detail) return;
+      if (nameInputRef.current && detail.name !== undefined && !nameInputRef.current.value) {
+        nameInputRef.current.value = detail.name;
+      }
+      if (emailInputRef.current && detail.email !== undefined && !emailInputRef.current.value) {
+        emailInputRef.current.value = detail.email;
+      }
       if (subjectInputRef.current && detail.subject !== undefined) {
         subjectInputRef.current.value = detail.subject;
       }
@@ -138,11 +160,11 @@ export const ContactForm = ({ siteKey }: { siteKey?: string }) => {
 
   return (
     <>
-      {siteKey && (
+      {siteKey && turnstileReady === undefined && (
         <Script
           src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
           strategy="afterInteractive"
-          onReady={() => setScriptReady(true)}
+          onReady={() => setLocalScriptReady(true)}
         />
       )}
 
@@ -164,11 +186,11 @@ export const ContactForm = ({ siteKey }: { siteKey?: string }) => {
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <div>
               <label className={label} htmlFor="contact-name">Your name</label>
-              <input id="contact-name" name="name" required maxLength={120} autoComplete="name" className={field} />
+              <input ref={nameInputRef} id="contact-name" name="name" required maxLength={120} autoComplete="name" className={field} />
             </div>
             <div>
               <label className={label} htmlFor="contact-email">Your email</label>
-              <input id="contact-email" name="email" type="email" required maxLength={200} autoComplete="email" className={field} />
+              <input ref={emailInputRef} id="contact-email" name="email" type="email" required maxLength={200} autoComplete="email" className={field} />
             </div>
           </div>
 

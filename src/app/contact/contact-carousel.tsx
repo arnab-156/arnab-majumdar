@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import Script from "next/script";
 import { type TouchEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { AgentConcierge } from "./agent-concierge";
@@ -26,6 +27,13 @@ export const ContactCarousel = ({ siteKey }: { siteKey?: string }) => {
   const [activeSlide, setActiveSlide] = useState(0);
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [turnstileReady, setTurnstileReady] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.turnstile) {
+      setTurnstileReady(true);
+    }
+  }, []);
 
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
@@ -149,6 +157,13 @@ export const ContactCarousel = ({ siteKey }: { siteKey?: string }) => {
 
   return (
     <div className="w-full">
+      {siteKey && (
+        <Script
+          src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+          strategy="afterInteractive"
+          onReady={() => setTurnstileReady(true)}
+        />
+      )}
       {/* Top Mode Buttons */}
       <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-4 px-6 pb-6 md:px-0">
         <div className="flex flex-wrap items-center gap-3" role="tablist" aria-label="Contact options">
@@ -252,7 +267,7 @@ export const ContactCarousel = ({ siteKey }: { siteKey?: string }) => {
                 activeSlide === 0 ? "opacity-100" : "max-h-[620px] overflow-hidden opacity-40 pointer-events-none"
               }`}
             >
-              <AgentConcierge />
+              <AgentConcierge siteKey={siteKey} turnstileReady={turnstileReady} />
             </section>
 
             {/* SLIDE 1: SEND A MESSAGE */}
@@ -263,7 +278,7 @@ export const ContactCarousel = ({ siteKey }: { siteKey?: string }) => {
                 activeSlide === 1 ? "opacity-100" : "max-h-[620px] overflow-hidden opacity-40 pointer-events-none"
               }`}
             >
-              <ContactForm siteKey={siteKey} />
+              <ContactForm siteKey={siteKey} turnstileReady={turnstileReady} />
             </section>
 
             {/* SLIDE 2: BOOK A TIME (CALENDAR) */}
