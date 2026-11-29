@@ -80,11 +80,14 @@ const MobileTab = ({ href, label, active, icon, className = "" }: MobileTabProps
     <Link
         href={href}
         aria-current={active ? "page" : undefined}
-        className={`flex flex-1 min-w-0 flex-col items-center justify-center gap-1 min-h-14 pt-2 pb-1.5
-            text-[11px] leading-none tracking-wide select-none
-            transition-colors active:bg-neutral-900/5 dark:active:bg-white/10
-            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple-600
-            ${active ? "font-semibold text-purple-800 dark:text-purple-300" : "text-neutral-700 dark:text-neutral-300"}
+        className={`flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 min-h-[50px] px-2 py-1.5 rounded-full
+            text-[11px] leading-none tracking-tight select-none
+            transition-[background-color,color,transform] duration-200
+            active:scale-95 active:bg-neutral-900/[0.06] dark:active:bg-white/10
+            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600/80 dark:focus-visible:ring-purple-300/80
+            ${active
+                ? "mobile-nav-tab-active font-semibold text-purple-800 dark:text-purple-300"
+                : "text-neutral-800 hover:bg-neutral-900/[0.04] dark:text-neutral-200 dark:hover:bg-white/[0.06]"}
             ${className}`}
     >
         <span className="flex h-6 w-6 items-center justify-center">{icon}</span>
@@ -92,7 +95,7 @@ const MobileTab = ({ href, label, active, icon, className = "" }: MobileTabProps
     </Link>
 );
 
-/** Mobile app style bottom tab bar (below lg only). */
+/** Mobile app style floating island bottom tab bar (below lg only). */
 const MobileTabBar = () => {
     const pathname = usePathname();
     const [hidden, setHidden] = useHideOnScrollDown();
@@ -106,14 +109,15 @@ const MobileTabBar = () => {
             data-hidden={hidden}
             // Bring the bar back if a keyboard user tabs into it while it's hidden
             onFocus={() => setHidden(false)}
-            className={`lg:hidden fixed inset-x-0 bottom-0 z-40 font-sans
-                border-t border-neutral-200 bg-white/95 backdrop-blur-md
-                dark:border-neutral-800 dark:bg-neutral-950/95
-                pb-[env(safe-area-inset-bottom)]
-                transition-transform duration-300 ease-in-out motion-reduce:transition-none
-                ${hidden ? "translate-y-full" : "translate-y-0"}`}
+            className={`lg:hidden fixed inset-x-0 bottom-0 z-40 font-sans pointer-events-none
+                px-4 pb-[calc(0.875rem+env(safe-area-inset-bottom))]
+                transition-[transform,opacity] duration-300 ease-in-out motion-reduce:transition-none
+                ${hidden ? "translate-y-full opacity-0" : "translate-y-0 opacity-100"}`}
         >
-            <div className="mx-auto flex max-w-xl">
+            <div
+                data-testid="mobile-nav-island"
+                className="mobile-nav-island pointer-events-auto mx-auto flex w-full max-w-md md:max-w-lg items-center gap-1 rounded-full p-1.5"
+            >
                 <MobileTab
                     href="/"
                     label="Home"
