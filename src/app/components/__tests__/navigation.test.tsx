@@ -24,6 +24,10 @@ test('renders desktop navigation links and contact options', () => {
     expect(desktop.getByRole('link', { name: /NYU/i })).toHaveAttribute('href', '/nyu');
     expect(desktop.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/contact');
 
+    const contactFooter = screen.getByTestId('contact-footer');
+    expect(contactFooter).toHaveAttribute('hidden');
+    expect(contactFooter).toHaveClass('hidden');
+    expect(contactFooter).not.toBeVisible();
     expect(screen.getByText('contact information')).toBeInTheDocument();
     expect(screen.getByAltText('bluesky logo')).toBeInTheDocument();
     expect(screen.getByAltText('linkedin image')).toBeInTheDocument();
@@ -35,7 +39,7 @@ test('renders desktop navigation links and contact options', () => {
 describe('mobile tab bar', () => {
     const getBar = () => screen.getByTestId('mobile-primary-nav');
 
-    test('shows icon tabs for Home, About, Career, NYU and Contact (md+) on mobile only', () => {
+    test('shows icon tabs for Home, About, Career, NYU and Contact on mobile only', () => {
         render(<Navigation />);
         const bar = within(getBar());
 
@@ -44,7 +48,8 @@ describe('mobile tab bar', () => {
         expect(bar.getByRole('link', { name: 'About' })).toHaveAttribute('href', '/about');
         expect(bar.getByRole('link', { name: 'Career' })).toHaveAttribute('href', '/experiences');
         expect(bar.getByRole('link', { name: 'NYU' })).toHaveAttribute('href', '/nyu');
-        expect(bar.getByRole('link', { name: 'Contact' })).toHaveClass('max-md:hidden');
+        expect(bar.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/contact');
+        expect(bar.getByRole('link', { name: 'Contact' })).not.toHaveClass('max-md:hidden');
 
         // About uses the headshot, NYU uses the torch logo
         const images = getBar().querySelectorAll('img');

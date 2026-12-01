@@ -145,7 +145,6 @@ const MobileTabBar = () => {
                     label="Contact"
                     active={active("/contact")}
                     icon={<MailTabIcon filled={active("/contact")} />}
-                    className="max-md:hidden"
                 />
                 {/* Profile tab sits rightmost, like a mobile app's "You" tab */}
                 <MobileTab
@@ -223,8 +222,12 @@ export const Navigation = () => {
             {/* Bottom tab bar on mobile */}
             <MobileTabBar />
 
-            {/* Contact us Footer on Desktop, On top on Mobile */}
-            <section className={`group fixed left-0 top-0 lg:top-auto lg:bottom-0 flex w-full items-end justify-center lg:h-12
+            {/* Contact us Footer on Desktop, On top on Mobile (hidden — slated for removal) */}
+            <section
+                data-testid="contact-footer"
+                hidden
+                aria-hidden="true"
+                className={`hidden group fixed left-0 top-0 lg:top-auto lg:bottom-0 w-full items-end justify-center lg:h-12
                 bg-gradient-to-t from-zinc-200 via-white dark:from-purple-800 dark:via-purple-900 
                 hover:bg-purple-800 hover:h-fit rounded-[36px]
                 transition ease-in-out delay-150 group-hover:duration-300
