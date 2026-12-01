@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { usePathname } from 'next/navigation';
 import { Navigation } from '../navigation';
@@ -157,5 +157,95 @@ describe('mobile tab bar hide-on-scroll', () => {
             within(nav).getByRole('link', { name: 'Home' }).focus();
         });
         expect(nav).toHaveAttribute('data-hidden', 'false');
+    });
+});
+
+describe('desktop navigation intro fade and half-height scroll behavior', () => {
+    const scrollTo = (y: number) => {
+        act(() => {
+            Object.defineProperty(window, 'scrollY', { value: y, configurable: true });
+            window.dispatchEvent(new Event('scroll'));
+        });
+    };
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        jest.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+            cb(0);
+            return 0;
+        });
+        Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        jest.restoreAllMocks();
+    });
+
+    test('shows background and buttons on initial load, then fades out and reveals on hover', () => {
+        render(<Navigation />);
+        const nav = screen.getByTestId('desktop-primary-nav');
+        const bg = screen.getByTestId('desktop-nav-bg');
+        const links = screen.getByTestId('desktop-nav-links');
+
+        // Revealed immediately on load
+        expect(nav).toHaveAttribute('data-revealed', 'true');
+        expect(bg).toHaveClass('opacity-100');
+        expect(links).toHaveClass('opacity-100');
+
+        // Fades out after intro timer
+        act(() => {
+            jest.advanceTimersByTime(2500);
+        });
+        expect(nav).toHaveAttribute('data-revealed', 'false');
+        expect(bg).toHaveClass('opacity-0');
+        expect(links).toHaveClass('opacity-0');
+
+        // Hover brings background and buttons back
+        fireEvent.mouseEnter(nav);
+        expect(nav).toHaveAttribute('data-revealed', 'true');
+        expect(bg).toHaveClass('opacity-100');
+        expect(links).toHaveClass('opacity-100');
+
+        // Leaving fades them out again
+        fireEvent.mouseLeave(nav);
+        expect(nav).toHaveAttribute('data-revealed', 'false');
+        expect(bg).toHaveClass('opacity-0');
+        expect(links).toHaveClass('opacity-0');
+    });
+
+    test('stays fixed at half height while scrolled and slides out on hover or focus', () => {
+        render(<Navigation />);
+        const nav = screen.getByTestId('desktop-primary-nav');
+
+        act(() => {
+            jest.advanceTimersByTime(2500);
+        });
+        expect(nav).toHaveClass('fixed', 'top-0', 'h-24', 'translate-y-0');
+        expect(nav).toHaveAttribute('data-collapsed', 'false');
+
+        // Scrolling tucks the bar to half height (-translate-y-1/2)
+        scrollTo(300);
+        expect(nav).toHaveAttribute('data-scrolled', 'true');
+        expect(nav).toHaveAttribute('data-collapsed', 'true');
+        expect(nav).toHaveClass('-translate-y-1/2');
+
+        // Hover slides it out to full height and reveals buttons
+        fireEvent.mouseEnter(nav);
+        expect(nav).toHaveAttribute('data-collapsed', 'false');
+        expect(nav).toHaveAttribute('data-revealed', 'true');
+        expect(nav).toHaveClass('translate-y-0');
+
+        // Leaving tucks it back to half height while still scrolled
+        fireEvent.mouseLeave(nav);
+        expect(nav).toHaveAttribute('data-collapsed', 'true');
+        expect(nav).toHaveClass('-translate-y-1/2');
+
+        // Keyboard focus also slides it out
+        act(() => {
+            within(nav).getByRole('link', { name: 'Home' }).focus();
+        });
+        expect(nav).toHaveAttribute('data-collapsed', 'false');
+        expect(nav).toHaveClass('translate-y-0');
     });
 });
