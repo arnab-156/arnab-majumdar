@@ -64,6 +64,26 @@ export default function ContactPage() {
               <span className="h-px w-5 bg-lotus-madder" aria-hidden />
               <span className="group-hover:underline">Bluesky</span>
             </Link>
+            <span className="hidden sm:inline text-lotus-ink/30 dark:text-lotus-paper/30" aria-hidden>&bull;</span>
+            <Link
+              href="https://www.instagram.com/arnab_by_the_ocean"
+              target="_blank"
+              rel="noreferrer"
+              className="group inline-flex items-center gap-2 hover:text-lotus-indigo dark:hover:text-lotus-paper"
+            >
+              <span className="h-px w-5 bg-lotus-madder" aria-hidden />
+              <span className="group-hover:underline">Instagram</span>
+            </Link>
+            <span className="hidden sm:inline text-lotus-ink/30 dark:text-lotus-paper/30" aria-hidden>&bull;</span>
+            <Link
+              href="https://www.youtube.com/arnab156"
+              target="_blank"
+              rel="noreferrer"
+              className="group inline-flex items-center gap-2 hover:text-lotus-indigo dark:hover:text-lotus-paper"
+            >
+              <span className="h-px w-5 bg-lotus-madder" aria-hidden />
+              <span className="group-hover:underline">YouTube</span>
+            </Link>
           </div>
         </Reveal>
       </section>
