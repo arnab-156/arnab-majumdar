@@ -14,6 +14,10 @@ const SCROLL_DELTA_THRESHOLD = 10;
 const TOP_OFFSET = 64;
 // How long the desktop nav background and buttons stay revealed on initial load before fading out.
 const DESKTOP_NAV_INTRO_MS = 2200;
+// How long after navigating to a new page before the desktop nav auto-recedes/unhovers.
+const DESKTOP_NAV_POST_NAV_MS = 3500;
+// Minimum pointer movement (px) inside the bar after an auto-recede before hover re-engages.
+const DESKTOP_NAV_REHOVER_DISTANCE = 6;
 // Scroll distance before the fixed desktop nav tucks to half height.
 const DESKTOP_SCROLL_THRESHOLD = 24;
 
@@ -179,13 +183,38 @@ const DESKTOP_NAV_LINKS = [
  *   so visitors discover the hover-revealed bar.
  * - Stays fixed at the top while scrolling, tucked to half height (-translate-y-1/2),
  *   and smoothly slides out to full height with background and buttons on hover or focus.
+ * - After navigating to a different page, automatically recedes and unhovers after ~3.5s
+ *   (or immediately on mouse leave) without waiting for a click elsewhere on the page.
  */
 const DesktopNav = () => {
     const pathname = usePathname();
+    const navRef = useRef<HTMLElement>(null);
+    const prevPathnameRef = useRef(pathname);
+    const postNavTimerRef = useRef<number | null>(null);
+    const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+    const dismissPointerRef = useRef<{ x: number; y: number } | null>(null);
+
     const [introVisible, setIntroVisible] = useState(true);
     const [scrolled, setScrolled] = useState(false);
     const [hovered, setHovered] = useState(false);
     const [focused, setFocused] = useState(false);
+
+    const clearPostNavTimer = () => {
+        if (postNavTimerRef.current !== null) {
+            window.clearTimeout(postNavTimerRef.current);
+            postNavTimerRef.current = null;
+        }
+    };
+
+    const blurNavFocus = () => {
+        if (
+            navRef.current &&
+            document.activeElement instanceof HTMLElement &&
+            navRef.current.contains(document.activeElement)
+        ) {
+            document.activeElement.blur();
+        }
+    };
 
     useEffect(() => {
         const timer = window.setTimeout(() => {
@@ -193,6 +222,23 @@ const DesktopNav = () => {
         }, DESKTOP_NAV_INTRO_MS);
         return () => window.clearTimeout(timer);
     }, []);
+
+    useEffect(() => {
+        if (prevPathnameRef.current === pathname) return;
+        prevPathnameRef.current = pathname;
+
+        clearPostNavTimer();
+        postNavTimerRef.current = window.setTimeout(() => {
+            postNavTimerRef.current = null;
+            dismissPointerRef.current = lastPointerRef.current;
+            setIntroVisible(false);
+            setHovered(false);
+            setFocused(false);
+            blurNavFocus();
+        }, DESKTOP_NAV_POST_NAV_MS);
+
+        return clearPostNavTimer;
+    }, [pathname]);
 
     useEffect(() => {
         let ticking = false;
@@ -219,15 +265,38 @@ const DesktopNav = () => {
             {/* Preserves top spacing in document flow while the fixed desktop header sits above it */}
             <div className="hidden lg:block lg:h-24 w-full shrink-0" aria-hidden="true" />
             <section
+                ref={navRef}
                 data-testid="desktop-primary-nav"
                 data-revealed={revealed}
                 data-scrolled={scrolled}
                 data-collapsed={collapsed}
-                onMouseEnter={() => setHovered(true)}
-                onMouseLeave={() => setHovered(false)}
+                onMouseEnter={(event) => {
+                    lastPointerRef.current = { x: event.clientX, y: event.clientY };
+                    dismissPointerRef.current = null;
+                    setHovered(true);
+                }}
+                onMouseMove={(event) => {
+                    lastPointerRef.current = { x: event.clientX, y: event.clientY };
+                    if (!hovered && dismissPointerRef.current) {
+                        const dx = event.clientX - dismissPointerRef.current.x;
+                        const dy = event.clientY - dismissPointerRef.current.y;
+                        if (Math.hypot(dx, dy) >= DESKTOP_NAV_REHOVER_DISTANCE) {
+                            dismissPointerRef.current = null;
+                            setHovered(true);
+                        }
+                    }
+                }}
+                onMouseLeave={() => {
+                    clearPostNavTimer();
+                    dismissPointerRef.current = null;
+                    setHovered(false);
+                    setFocused(false);
+                    blurNavFocus();
+                }}
                 onFocus={() => setFocused(true)}
                 onBlur={(event) => {
                     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                        clearPostNavTimer();
                         setFocused(false);
                     }
                 }}

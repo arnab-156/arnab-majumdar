@@ -248,4 +248,75 @@ describe('desktop navigation intro fade and half-height scroll behavior', () => 
         expect(nav).toHaveAttribute('data-collapsed', 'false');
         expect(nav).toHaveClass('translate-y-0');
     });
+
+    test('automatically unhovers and recedes ~3.5s after navigating to a different page without needing a click', () => {
+        const { rerender } = render(<Navigation />);
+        const nav = screen.getByTestId('desktop-primary-nav');
+
+        act(() => {
+            jest.advanceTimersByTime(2500);
+        });
+        expect(nav).toHaveAttribute('data-revealed', 'false');
+
+        // User hovers and focuses a nav link (simulating clicking it)
+        fireEvent.mouseEnter(nav, { clientX: 500, clientY: 40 });
+        const aboutLink = within(nav).getByRole('link', { name: 'About' });
+        act(() => {
+            aboutLink.focus();
+        });
+        expect(nav).toHaveAttribute('data-revealed', 'true');
+        expect(document.activeElement).toBe(aboutLink);
+
+        // Route changes to /about while cursor and focus remain on the bar
+        mockedUsePathname.mockReturnValue('/about');
+        rerender(<Navigation />);
+
+        // Still revealed briefly right after navigation
+        act(() => {
+            jest.advanceTimersByTime(2000);
+        });
+        expect(nav).toHaveAttribute('data-revealed', 'true');
+
+        // Auto-recedes and unhovers after ~3.5s without requiring a click elsewhere
+        act(() => {
+            jest.advanceTimersByTime(1600);
+        });
+        expect(nav).toHaveAttribute('data-revealed', 'false');
+        expect(document.activeElement).not.toBe(aboutLink);
+
+        // Stationary mousemove does not re-trigger reveal, but intentional movement does
+        fireEvent.mouseMove(nav, { clientX: 501, clientY: 40 });
+        expect(nav).toHaveAttribute('data-revealed', 'false');
+
+        fireEvent.mouseMove(nav, { clientX: 520, clientY: 40 });
+        expect(nav).toHaveAttribute('data-revealed', 'true');
+    });
+
+    test('recedes immediately on mouse leave after navigating and cancels the pending auto-recede timer', () => {
+        const { rerender } = render(<Navigation />);
+        const nav = screen.getByTestId('desktop-primary-nav');
+
+        act(() => {
+            jest.advanceTimersByTime(2500);
+        });
+
+        fireEvent.mouseEnter(nav, { clientX: 500, clientY: 40 });
+        act(() => {
+            within(nav).getByRole('link', { name: 'About' }).focus();
+        });
+
+        mockedUsePathname.mockReturnValue('/about');
+        rerender(<Navigation />);
+
+        // Leaving immediately hides the bar (even though the link had focus)
+        fireEvent.mouseLeave(nav);
+        expect(nav).toHaveAttribute('data-revealed', 'false');
+
+        // Re-entering before 3.5s should stay open past the old timer window
+        fireEvent.mouseEnter(nav, { clientX: 500, clientY: 40 });
+        act(() => {
+            jest.advanceTimersByTime(4000);
+        });
+        expect(nav).toHaveAttribute('data-revealed', 'true');
+    });
 });
