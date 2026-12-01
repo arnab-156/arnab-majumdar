@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BriefcaseTabIcon, HomeTabIcon, MailTabIcon } from "../components/icons";
-import { roundButtonStyle } from "../utility/stylevariables";
 import { headshotUrl } from "../utility/utilities";
 
 // Pixels of continuous scrolling in one direction before the nav toggles,
@@ -13,6 +12,14 @@ import { headshotUrl } from "../utility/utilities";
 const SCROLL_DELTA_THRESHOLD = 10;
 // Always keep the nav visible near the top of the page.
 const TOP_OFFSET = 64;
+// How long the desktop nav background and buttons stay revealed on initial load before fading out.
+const DESKTOP_NAV_INTRO_MS = 2200;
+// How long after navigating to a new page before the desktop nav auto-recedes/unhovers.
+const DESKTOP_NAV_POST_NAV_MS = 3500;
+// Minimum pointer movement (px) inside the bar after an auto-recede before hover re-engages.
+const DESKTOP_NAV_REHOVER_DISTANCE = 6;
+// Scroll distance before the fixed desktop nav tucks to half height.
+const DESKTOP_SCROLL_THRESHOLD = 24;
 
 /**
  * Mobile app style "hide on scroll down, reveal on scroll up".
@@ -162,62 +169,186 @@ const MobileTabBar = () => {
     );
 };
 
-export const Navigation = () => {
-    return (<nav className="flex flex-col items-center justify-between font-nyu" id="navigation">
-        <div className="z-10 w-full items-center justify-between flex justify-content font-mono text-sm lg:text-transparent hover:lg:text-black dark:hover:lg:text-white lg:shadow-2xl lg:shadow-purple-800/40 hover:lg:shadow-none">
-            {/* Header on desktop (lg and up) */}
+const DESKTOP_NAV_LINKS = [
+    { href: "/", label: "Home" },
+    { href: "/about", label: "About" },
+    { href: "/experiences", label: "Experiences" },
+    { href: "/nyu", label: "NYU Stern" },
+    { href: "/contact", label: "Contact" },
+] as const;
+
+/**
+ * Desktop top navigation bar (lg and up).
+ * - Reveals its purple gradient background and buttons on initial load, then fades them out
+ *   so visitors discover the hover-revealed bar.
+ * - Stays fixed at the top while scrolling, tucked to half height (-translate-y-1/2),
+ *   and smoothly slides out to full height with background and buttons on hover or focus.
+ * - After navigating to a different page, automatically recedes and unhovers after ~3.5s
+ *   (or immediately on mouse leave) without waiting for a click elsewhere on the page.
+ */
+const DesktopNav = () => {
+    const pathname = usePathname();
+    const navRef = useRef<HTMLElement>(null);
+    const prevPathnameRef = useRef(pathname);
+    const postNavTimerRef = useRef<number | null>(null);
+    const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+    const dismissPointerRef = useRef<{ x: number; y: number } | null>(null);
+
+    const [introVisible, setIntroVisible] = useState(true);
+    const [scrolled, setScrolled] = useState(false);
+    const [hovered, setHovered] = useState(false);
+    const [focused, setFocused] = useState(false);
+
+    const clearPostNavTimer = () => {
+        if (postNavTimerRef.current !== null) {
+            window.clearTimeout(postNavTimerRef.current);
+            postNavTimerRef.current = null;
+        }
+    };
+
+    const blurNavFocus = () => {
+        if (
+            navRef.current &&
+            document.activeElement instanceof HTMLElement &&
+            navRef.current.contains(document.activeElement)
+        ) {
+            document.activeElement.blur();
+        }
+    };
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            setIntroVisible(false);
+        }, DESKTOP_NAV_INTRO_MS);
+        return () => window.clearTimeout(timer);
+    }, []);
+
+    useEffect(() => {
+        if (prevPathnameRef.current === pathname) return;
+        prevPathnameRef.current = pathname;
+
+        clearPostNavTimer();
+        postNavTimerRef.current = window.setTimeout(() => {
+            postNavTimerRef.current = null;
+            dismissPointerRef.current = lastPointerRef.current;
+            setIntroVisible(false);
+            setHovered(false);
+            setFocused(false);
+            blurNavFocus();
+        }, DESKTOP_NAV_POST_NAV_MS);
+
+        return clearPostNavTimer;
+    }, [pathname]);
+
+    useEffect(() => {
+        let ticking = false;
+        const syncScroll = () => {
+            ticking = false;
+            setScrolled(window.scrollY > DESKTOP_SCROLL_THRESHOLD);
+        };
+        const onScroll = () => {
+            if (ticking) return;
+            ticking = true;
+            window.requestAnimationFrame(syncScroll);
+        };
+
+        syncScroll();
+        window.addEventListener("scroll", onScroll, { passive: true });
+        return () => window.removeEventListener("scroll", onScroll);
+    }, []);
+
+    const revealed = introVisible || hovered || focused;
+    const collapsed = scrolled && !revealed;
+
+    return (
+        <>
+            {/* Preserves top spacing in document flow while the fixed desktop header sits above it */}
+            <div className="hidden lg:block lg:h-24 w-full shrink-0" aria-hidden="true" />
             <section
+                ref={navRef}
                 data-testid="desktop-primary-nav"
-                className={`max-lg:hidden group rounded-[36px] fixed flex w-[96%] ml-[2%] sm:w-full sm:ml-0 py-2 sm:py-3 justify-center border-b border-gray-300 backdrop-blur-md
-             dark:border-neutral-800
-             from-purple-800 to-zinc-800/30 max-lg:bg-gradient-to-t max-lg:dark:bg-purple-800
-             lg:w-full lg:static lg:rounded-xl lg:border lg:bg-gray-200 lg:p-4 lg:dark:bg-zinc-800/30 lg:h-24
-             lg:hover:bg-gradient-to-t lg:dark:hover:bg-purple-800
-             left-0 bottom-3 lg:top-0
-             `}>
-                <div className="grid h-auto lg:h-0 lg:group-hover:h-auto transition ease-in-out lg:delay-[1500ms] grid-cols-4 sm:grid-cols-4 md:grid-cols-5 gap-1 sm:gap-2 px-2 sm:px-0 w-full sm:w-auto">
-                    <Link
-                        href="/"
-                        tabIndex={0}
-                        className={`${roundButtonStyle} lg:group-hover:border-white lg:group-hover:text-white justify-center items-center`}
-                    >
-                        <span className="px-2 py-1 lg:p-2 lg:m-2 block lg:hidden lg:group-hover:block">Home</span>
-                    </Link>
-
-                    <Link
-                        href="/about"
-                        tabIndex={0}
-                        className={`${roundButtonStyle} lg:group-hover:border-white lg:group-hover:text-white justify-center items-center`}
-                    >
-                        <span className="px-2 py-1 lg:p-2 lg:m-2 block lg:hidden lg:group-hover:block">About</span>
-                    </Link>
-
-                    <Link
-                        href="/experiences"
-                        tabIndex={0}
-                        className={`${roundButtonStyle} lg:group-hover:border-white lg:group-hover:text-white justify-center items-center`}
-                    >
-                        <span className="px-2 py-1 block sm:hidden">Career</span>
-                        <span className="px-2 py-1 lg:p-2 lg:m-2 hidden sm:block lg:hidden lg:group-hover:block">Experiences</span>
-                    </Link>
-
-                    <Link
-                        href="/nyu"
-                        tabIndex={0}
-                        className={`${roundButtonStyle} lg:group-hover:border-white lg:group-hover:text-white justify-center items-center`}
-                    >
-                        <div className="px-2 py-1 lg:p-2 lg:m-2 block lg:hidden lg:group-hover:block whitespace-nowrap">NYU <span className="hidden sm:inline-flex">{` Stern`}</span></div>
-                    </Link>
-
-                    <Link
-                        href="/contact"
-                        tabIndex={0}
-                        className={`${roundButtonStyle} max-md:hidden lg:group-hover:border-white lg:group-hover:text-white justify-center items-center`}
-                    >
-                        <span className="px-2 py-1 lg:p-2 lg:m-2 block lg:hidden lg:group-hover:block">Contact</span>
-                    </Link>
+                data-revealed={revealed}
+                data-scrolled={scrolled}
+                data-collapsed={collapsed}
+                onMouseEnter={(event) => {
+                    lastPointerRef.current = { x: event.clientX, y: event.clientY };
+                    dismissPointerRef.current = null;
+                    setHovered(true);
+                }}
+                onMouseMove={(event) => {
+                    lastPointerRef.current = { x: event.clientX, y: event.clientY };
+                    if (!hovered && dismissPointerRef.current) {
+                        const dx = event.clientX - dismissPointerRef.current.x;
+                        const dy = event.clientY - dismissPointerRef.current.y;
+                        if (Math.hypot(dx, dy) >= DESKTOP_NAV_REHOVER_DISTANCE) {
+                            dismissPointerRef.current = null;
+                            setHovered(true);
+                        }
+                    }
+                }}
+                onMouseLeave={() => {
+                    clearPostNavTimer();
+                    dismissPointerRef.current = null;
+                    setHovered(false);
+                    setFocused(false);
+                    blurNavFocus();
+                }}
+                onFocus={() => setFocused(true)}
+                onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                        clearPostNavTimer();
+                        setFocused(false);
+                    }
+                }}
+                className={`max-lg:hidden fixed inset-x-0 top-0 z-40 flex h-24 w-full items-center justify-center overflow-hidden
+                    rounded-b-xl border-b border-gray-300/90 bg-gray-200/85 px-4 backdrop-blur-md
+                    dark:border-neutral-800 dark:bg-zinc-800/45
+                    transition-[transform,box-shadow] duration-300 ease-in-out motion-reduce:transition-none
+                    ${revealed ? "shadow-none" : "shadow-2xl shadow-purple-800/40"}
+                    ${collapsed ? "-translate-y-1/2" : "translate-y-0"}`}
+            >
+                <div
+                    data-testid="desktop-nav-bg"
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-0 rounded-b-xl bg-gradient-to-t from-purple-800 to-zinc-800/30
+                        dark:bg-purple-800 dark:bg-none
+                        transition-opacity ease-in-out motion-reduce:transition-none
+                        ${revealed ? "opacity-100 duration-300" : "opacity-0 duration-700"}`}
+                />
+                <div
+                    data-testid="desktop-nav-links"
+                    className={`relative z-10 grid grid-cols-5 gap-2
+                        transition-opacity ease-in-out motion-reduce:transition-none
+                        ${revealed ? "opacity-100 pointer-events-auto duration-300" : "opacity-0 pointer-events-none duration-700"}`}
+                >
+                    {DESKTOP_NAV_LINKS.map(({ href, label }) => {
+                        const isActive = isActivePath(pathname, href);
+                        return (
+                            <Link
+                                key={href}
+                                href={href}
+                                tabIndex={0}
+                                aria-current={isActive ? "page" : undefined}
+                                className={`inline-flex items-center justify-center m-2 px-3 py-1 rounded-md border border-white text-white
+                                    transition duration-300 ease-in-out hover:-translate-y-1 hover:scale-110
+                                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/90
+                                    ${isActive ? "bg-white/15 font-semibold" : "bg-transparent hover:bg-transparent"}`}
+                            >
+                                <span className="p-2 whitespace-nowrap">{label}</span>
+                            </Link>
+                        );
+                    })}
                 </div>
             </section>
+        </>
+    );
+};
+
+export const Navigation = () => {
+    return (<nav className="flex flex-col items-center justify-between font-nyu" id="navigation">
+        <div className="w-full font-mono text-sm">
+            {/* Header on desktop (lg and up) */}
+            <DesktopNav />
 
             {/* Bottom tab bar on mobile */}
             <MobileTabBar />

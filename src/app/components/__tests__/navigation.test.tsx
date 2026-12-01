@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { usePathname } from 'next/navigation';
 import { Navigation } from '../navigation';
@@ -157,5 +157,166 @@ describe('mobile tab bar hide-on-scroll', () => {
             within(nav).getByRole('link', { name: 'Home' }).focus();
         });
         expect(nav).toHaveAttribute('data-hidden', 'false');
+    });
+});
+
+describe('desktop navigation intro fade and half-height scroll behavior', () => {
+    const scrollTo = (y: number) => {
+        act(() => {
+            Object.defineProperty(window, 'scrollY', { value: y, configurable: true });
+            window.dispatchEvent(new Event('scroll'));
+        });
+    };
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        jest.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+            cb(0);
+            return 0;
+        });
+        Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        jest.restoreAllMocks();
+    });
+
+    test('shows background and buttons on initial load, then fades out and reveals on hover', () => {
+        render(<Navigation />);
+        const nav = screen.getByTestId('desktop-primary-nav');
+        const bg = screen.getByTestId('desktop-nav-bg');
+        const links = screen.getByTestId('desktop-nav-links');
+
+        // Revealed immediately on load
+        expect(nav).toHaveAttribute('data-revealed', 'true');
+        expect(bg).toHaveClass('opacity-100');
+        expect(links).toHaveClass('opacity-100');
+
+        // Fades out after intro timer
+        act(() => {
+            jest.advanceTimersByTime(2500);
+        });
+        expect(nav).toHaveAttribute('data-revealed', 'false');
+        expect(bg).toHaveClass('opacity-0');
+        expect(links).toHaveClass('opacity-0');
+
+        // Hover brings background and buttons back
+        fireEvent.mouseEnter(nav);
+        expect(nav).toHaveAttribute('data-revealed', 'true');
+        expect(bg).toHaveClass('opacity-100');
+        expect(links).toHaveClass('opacity-100');
+
+        // Leaving fades them out again
+        fireEvent.mouseLeave(nav);
+        expect(nav).toHaveAttribute('data-revealed', 'false');
+        expect(bg).toHaveClass('opacity-0');
+        expect(links).toHaveClass('opacity-0');
+    });
+
+    test('stays fixed at half height while scrolled and slides out on hover or focus', () => {
+        render(<Navigation />);
+        const nav = screen.getByTestId('desktop-primary-nav');
+
+        act(() => {
+            jest.advanceTimersByTime(2500);
+        });
+        expect(nav).toHaveClass('fixed', 'top-0', 'h-24', 'translate-y-0');
+        expect(nav).toHaveAttribute('data-collapsed', 'false');
+
+        // Scrolling tucks the bar to half height (-translate-y-1/2)
+        scrollTo(300);
+        expect(nav).toHaveAttribute('data-scrolled', 'true');
+        expect(nav).toHaveAttribute('data-collapsed', 'true');
+        expect(nav).toHaveClass('-translate-y-1/2');
+
+        // Hover slides it out to full height and reveals buttons
+        fireEvent.mouseEnter(nav);
+        expect(nav).toHaveAttribute('data-collapsed', 'false');
+        expect(nav).toHaveAttribute('data-revealed', 'true');
+        expect(nav).toHaveClass('translate-y-0');
+
+        // Leaving tucks it back to half height while still scrolled
+        fireEvent.mouseLeave(nav);
+        expect(nav).toHaveAttribute('data-collapsed', 'true');
+        expect(nav).toHaveClass('-translate-y-1/2');
+
+        // Keyboard focus also slides it out
+        act(() => {
+            within(nav).getByRole('link', { name: 'Home' }).focus();
+        });
+        expect(nav).toHaveAttribute('data-collapsed', 'false');
+        expect(nav).toHaveClass('translate-y-0');
+    });
+
+    test('automatically unhovers and recedes ~3.5s after navigating to a different page without needing a click', () => {
+        const { rerender } = render(<Navigation />);
+        const nav = screen.getByTestId('desktop-primary-nav');
+
+        act(() => {
+            jest.advanceTimersByTime(2500);
+        });
+        expect(nav).toHaveAttribute('data-revealed', 'false');
+
+        // User hovers and focuses a nav link (simulating clicking it)
+        fireEvent.mouseEnter(nav, { clientX: 500, clientY: 40 });
+        const aboutLink = within(nav).getByRole('link', { name: 'About' });
+        act(() => {
+            aboutLink.focus();
+        });
+        expect(nav).toHaveAttribute('data-revealed', 'true');
+        expect(document.activeElement).toBe(aboutLink);
+
+        // Route changes to /about while cursor and focus remain on the bar
+        mockedUsePathname.mockReturnValue('/about');
+        rerender(<Navigation />);
+
+        // Still revealed briefly right after navigation
+        act(() => {
+            jest.advanceTimersByTime(2000);
+        });
+        expect(nav).toHaveAttribute('data-revealed', 'true');
+
+        // Auto-recedes and unhovers after ~3.5s without requiring a click elsewhere
+        act(() => {
+            jest.advanceTimersByTime(1600);
+        });
+        expect(nav).toHaveAttribute('data-revealed', 'false');
+        expect(document.activeElement).not.toBe(aboutLink);
+
+        // Stationary mousemove does not re-trigger reveal, but intentional movement does
+        fireEvent.mouseMove(nav, { clientX: 501, clientY: 40 });
+        expect(nav).toHaveAttribute('data-revealed', 'false');
+
+        fireEvent.mouseMove(nav, { clientX: 520, clientY: 40 });
+        expect(nav).toHaveAttribute('data-revealed', 'true');
+    });
+
+    test('recedes immediately on mouse leave after navigating and cancels the pending auto-recede timer', () => {
+        const { rerender } = render(<Navigation />);
+        const nav = screen.getByTestId('desktop-primary-nav');
+
+        act(() => {
+            jest.advanceTimersByTime(2500);
+        });
+
+        fireEvent.mouseEnter(nav, { clientX: 500, clientY: 40 });
+        act(() => {
+            within(nav).getByRole('link', { name: 'About' }).focus();
+        });
+
+        mockedUsePathname.mockReturnValue('/about');
+        rerender(<Navigation />);
+
+        // Leaving immediately hides the bar (even though the link had focus)
+        fireEvent.mouseLeave(nav);
+        expect(nav).toHaveAttribute('data-revealed', 'false');
+
+        // Re-entering before 3.5s should stay open past the old timer window
+        fireEvent.mouseEnter(nav, { clientX: 500, clientY: 40 });
+        act(() => {
+            jest.advanceTimersByTime(4000);
+        });
+        expect(nav).toHaveAttribute('data-revealed', 'true');
     });
 });
