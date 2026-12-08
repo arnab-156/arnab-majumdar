@@ -9,14 +9,15 @@ export type NyuCourse = {
   credits?: number;
   faculty: { name: string; url?: string };
   projects: string[];
+  links?: NyuLink[];
 };
 
-export type NyuProjectLink = { title?: string; url: string };
+type NyuLink = { title?: string; url: string };
 
 export type NyuProjectDetails = {
   description: string;
   outcomes: string[];
-  urls?: NyuProjectLink[];
+  urls?: NyuLink[];
 };
 
 export type NyuProject = {
@@ -24,7 +25,12 @@ export type NyuProject = {
   projectName: string;
   description?: string;
   outcomes?: string[];
-  urls?: NyuProjectLink[];
+  urls?: NyuLink[];
+};
+
+const brianHanssen = {
+  name: "Brian Hanssen",
+  url: "https://www.stern.nyu.edu/faculty/bio/brian-hanssen",
 };
 
 export const nyuCourses: NyuCourse[] = [
@@ -69,10 +75,7 @@ export const nyuCourses: NyuCourse[] = [
     name: "Strategic Communications",
     core: true,
     credits: 1.5,
-    faculty: {
-      name: "Brian Hanssen",
-      url: "https://www.stern.nyu.edu/faculty/bio/brian-hanssen",
-    },
+    faculty: brianHanssen,
     projects: ["SOAR Student Success"],
   },
   {
@@ -211,6 +214,19 @@ export const nyuCourses: NyuCourse[] = [
       url: "https://www.stern.nyu.edu/faculty/bio/deepak-hegde",
     },
     projects: [],
+  },
+  {
+    name: "Global Immersion Experience - Manila 2027",
+    inProgress: true,
+    credits: 3,
+    faculty: brianHanssen,
+    projects: [],
+    links: [
+      {
+        title: "My take on Thea Canlas",
+        url: "https://youtube.com/shorts/am7mCYyWdYQ?si=1YRuwxdPKbPBgvos",
+      },
+    ],
   },
 ];
 

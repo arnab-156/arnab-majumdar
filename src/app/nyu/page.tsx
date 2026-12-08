@@ -139,6 +139,7 @@ export default function NYUPage() {
   const visibleProjects = selectedCourse
     ? projects.filter((project) => project.courseName === selectedCourse)
     : projects;
+  const selectedCourseLinks = courses.find((course) => course.name === selectedCourse)?.links;
 
   const slideCount = slideSlugs.length;
 
@@ -608,6 +609,22 @@ export default function NYUPage() {
                 </button>
               )}
             </Reveal>
+
+            {selectedCourseLinks?.length ? (
+              <div className="flex flex-wrap gap-3">
+                {selectedCourseLinks.map((link) => (
+                  <Link
+                    key={link.url}
+                    href={link.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-lg border border-white/40 bg-white/10 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/20 dark:border-purple-200 dark:bg-purple-50 dark:text-[#2e0068] dark:hover:bg-purple-100"
+                  >
+                    {link.title ?? link.url}
+                  </Link>
+                ))}
+              </div>
+            ) : null}
 
             <AnimationLayer
               as="div"
