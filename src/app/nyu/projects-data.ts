@@ -182,7 +182,7 @@ export const nyuCourses: NyuCourse[] = [
     name: "Climate Finance",
     sustainabilityElective: true,
     financeElective: true,
-    inProgress: true,
+    pdph: true,
     credits: 2.5,
     faculty: {
       name: "Johannes Stroebel",
